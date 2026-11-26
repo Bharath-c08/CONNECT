@@ -159,6 +159,48 @@ router.post('/', verifyToken, isAdminOrSuperAdmin, async (req, res) => {
   }
 });
 
+// @route   PUT /api/certificates/:id
+// @desc    Edit/update an issued certificate (Admin/Superadmin only)
+router.put('/:id', verifyToken, isAdminOrSuperAdmin, async (req, res) => {
+  try {
+    const {
+      title,
+      certificateType,
+      content,
+      issueDate,
+      effectiveDate,
+      metadata,
+    } = req.body;
+
+    const certificate = await Certificate.findById(req.params.id);
+    if (!certificate) {
+      return res.status(404).json({ message: 'Certificate not found.' });
+    }
+
+    if (title) certificate.title = title;
+    if (certificateType) certificate.certificateType = certificateType;
+    if (content) certificate.content = content;
+    if (issueDate) certificate.issueDate = issueDate;
+    if (effectiveDate) certificate.effectiveDate = effectiveDate;
+
+    if (metadata) {
+      certificate.metadata = {
+        ...certificate.metadata,
+        ...metadata,
+      };
+    }
+
+    await certificate.save();
+
+    res.json({
+      message: 'Certificate updated successfully.',
+      certificate,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Error updating certificate', error: error.message });
+  }
+});
+
 // @route   DELETE /api/certificates/:id
 // @desc    Delete or revoke a certificate (Admin/Superadmin only)
 router.delete('/:id', verifyToken, isAdminOrSuperAdmin, async (req, res) => {

@@ -888,8 +888,8 @@ body.light .events-card-container .relative.overflow-hidden.rounded-lg .text-pin
    ===================================================== */
 @media print {
   @page {
-    margin: 8mm;
-    size: auto;
+    margin: 0;
+    size: A4 portrait;
   }
 
   body {
@@ -1056,6 +1056,113 @@ body.light .events-card-container .relative.overflow-hidden.rounded-lg .text-pin
   #printable-id-card-zone.print-mode-front .id-card-page-break,
   #printable-id-card-zone.print-mode-back .id-card-page-break {
     display: none !important;
+  }
+
+  /* =====================================================
+     PLAIN A4 OFFICIAL CERTIFICATE & EXIT CREDENTIALS ENGINE
+     Prints pure selectable vector text on a plain A4 sheet
+     ===================================================== */
+  body.certificate-preview-active,
+  body.printing-certificate,
+  body:has(#printable-certificate) {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 14mm 18mm !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    max-height: 297mm !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  body.certificate-preview-active aside,
+  body.certificate-preview-active header,
+  body.certificate-preview-active nav,
+  body.certificate-preview-active .no-print,
+  body.certificate-preview-active button,
+  body.certificate-preview-active .btn,
+  body.certificate-preview-active #active-sidebar-indicator,
+  body.printing-certificate aside,
+  body.printing-certificate header,
+  body.printing-certificate nav,
+  body.printing-certificate .no-print,
+  body.printing-certificate button,
+  body.printing-certificate .btn,
+  body.printing-certificate #active-sidebar-indicator {
+    display: none !important;
+  }
+
+  /* Reset modal overlay container so it flows cleanly on paper without clipping or scrollbars */
+  body.certificate-preview-active .fixed.inset-0,
+  body.printing-certificate .fixed.inset-0,
+  body:has(#printable-certificate) .fixed.inset-0 {
+    position: static !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  body.certificate-preview-active .fixed.inset-0 > div,
+  body.printing-certificate .fixed.inset-0 > div,
+  body:has(#printable-certificate) .fixed.inset-0 > div {
+    position: static !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  body.certificate-preview-active #printable-certificate,
+  body.printing-certificate #printable-certificate,
+  body:has(#printable-certificate) #printable-certificate {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  body.certificate-preview-active #printable-certificate img,
+  body.printing-certificate #printable-certificate img,
+  body:has(#printable-certificate) #printable-certificate img {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.certificate-preview-active #printable-certificate svg,
+  body.printing-certificate #printable-certificate svg,
+  body:has(#printable-certificate) #printable-certificate svg {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }
 

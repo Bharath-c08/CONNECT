@@ -21,7 +21,8 @@ import {
   Building,
   Sparkles,
   Eye,
-  Check
+  Check,
+  Edit3
 } from 'lucide-react';
 import { apiRequest } from '../utils/api';
 import { generateQrSvg } from '../utils/qr';
@@ -94,6 +95,22 @@ export default function UserCertificatesHub({
     reason: '',
   });
 
+  // Edit Certificate Modal
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingCert, setEditingCert] = useState<CertificateItem | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editFormData, setEditFormData] = useState({
+    title: '',
+    certificateType: 'noc_letter',
+    issueDate: '',
+    effectiveDate: '',
+    content: '',
+    designation: '',
+    department: 'Engineering & Operations',
+    relievingDate: '',
+    reason: '',
+  });
+
   useEffect(() => {
     fetchCertificates();
   }, [subTab]);
@@ -116,9 +133,12 @@ export default function UserCertificatesHub({
     }
   };
 
-  // Generate QR when previewing
+  // Generate QR & manage body class when previewing
   useEffect(() => {
     if (previewCert) {
+      if (typeof document !== 'undefined') {
+        document.body.classList.add('certificate-preview-active');
+      }
       const verifyUrl =
         typeof window !== 'undefined'
           ? `${window.location.origin}/verify?id=${encodeURIComponent(previewCert.verificationCode)}&type=certificate`
@@ -130,8 +150,17 @@ export default function UserCertificatesHub({
         console.error('Error generating certificate QR:', e);
       }
     } else {
+      if (typeof document !== 'undefined') {
+        document.body.classList.remove('certificate-preview-active');
+      }
       setQrSvg('');
     }
+
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.body.classList.remove('certificate-preview-active');
+      }
+    };
   }, [previewCert]);
 
   // Template generator
@@ -295,6 +324,82 @@ export default function UserCertificatesHub({
     }
   };
 
+  const openEditModal = (cert: CertificateItem) => {
+    setEditingCert(cert);
+    setEditFormData({
+      title: cert.title,
+      certificateType: cert.certificateType,
+      issueDate: cert.issueDate ? new Date(cert.issueDate).toISOString().split('T')[0] : '',
+      effectiveDate: cert.effectiveDate ? new Date(cert.effectiveDate).toISOString().split('T')[0] : '',
+      content: cert.content,
+      designation: cert.metadata?.designation || '',
+      department: cert.metadata?.department || 'Engineering & Operations',
+      relievingDate: cert.metadata?.relievingDate ? new Date(cert.metadata.relievingDate).toISOString().split('T')[0] : '',
+      reason: cert.metadata?.reason || '',
+    });
+    setShowEditModal(true);
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCert) return;
+    if (!editFormData.title.trim() || !editFormData.content.trim()) {
+      setError('Title and document content are required.');
+      return;
+    }
+
+    setEditLoading(true);
+    setError('');
+    try {
+      const res = await apiRequest(`/certificates/${editingCert._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editFormData.title,
+          certificateType: editFormData.certificateType,
+          issueDate: editFormData.issueDate,
+          effectiveDate: editFormData.effectiveDate,
+          content: editFormData.content,
+          metadata: {
+            designation: editFormData.designation,
+            department: editFormData.department,
+            relievingDate: editFormData.relievingDate || null,
+            reason: editFormData.reason,
+          },
+        }),
+      });
+
+      const updatedCert: CertificateItem = res.certificate || {
+        ...editingCert,
+        title: editFormData.title,
+        certificateType: editFormData.certificateType,
+        issueDate: editFormData.issueDate,
+        effectiveDate: editFormData.effectiveDate,
+        content: editFormData.content,
+        metadata: {
+          ...editingCert.metadata,
+          designation: editFormData.designation,
+          department: editFormData.department,
+          relievingDate: editFormData.relievingDate,
+          reason: editFormData.reason,
+        },
+      };
+
+      if (previewCert && previewCert._id === editingCert._id) {
+        setPreviewCert(updatedCert);
+      }
+
+      setSuccess(`Certificate "${editFormData.title}" updated successfully.`);
+      setShowEditModal(false);
+      setEditingCert(null);
+      fetchCertificates();
+    } catch (err: any) {
+      setError(err.message || 'Error updating certificate.');
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
   const resetIssueForm = () => {
     setSelectedTargetUserIds([]);
     setUserSearchQuery('');
@@ -316,8 +421,176 @@ export default function UserCertificatesHub({
     setShowIssueModal(true);
   };
 
-  const handlePrint = () => {
-    window.print();
+  // Intercept Ctrl+P / Cmd+P while preview modal is active
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && previewCert) {
+        e.preventDefault();
+        handlePrint();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewCert]);
+
+  // Dedicated Isolated A4 Print Engine (Prints pure selectable text & vector SVG/images)
+  const handlePrint = async () => {
+    if (typeof window === 'undefined') return;
+
+    const certEl = document.getElementById('printable-certificate');
+    if (!certEl) {
+      window.print();
+      return;
+    }
+
+    // Clean up any previous print iframe
+    const prevIframe = document.getElementById('certificate-print-iframe');
+    if (prevIframe) {
+      prevIframe.remove();
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'certificate-print-iframe';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+    document.body.appendChild(iframe);
+
+    const iframeDoc = iframe.contentWindow?.document;
+    if (!iframeDoc) return;
+
+    // Clone the printable certificate element
+    const clone = certEl.cloneNode(true) as HTMLElement;
+
+    // Reset container styles for a pure A4 page print
+    clone.style.boxShadow = 'none';
+    clone.style.border = 'none';
+    clone.style.borderRadius = '0';
+    clone.style.margin = '0';
+    clone.style.padding = '0';
+    clone.style.width = '100%';
+    clone.style.maxWidth = '100%';
+    clone.style.height = '100%';
+    clone.style.minHeight = 'auto';
+    clone.style.display = 'flex';
+    clone.style.flexDirection = 'column';
+    clone.style.justifyContent = 'space-between';
+    clone.style.boxSizing = 'border-box';
+
+    // Collect all stylesheets from current document
+    const styleSheets = Array.from(
+      document.querySelectorAll('link[rel="stylesheet"], style')
+    )
+      .map((el) => el.outerHTML)
+      .join('\n');
+
+    iframeDoc.open();
+    iframeDoc.write(`
+      <!DOCTYPE html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <title></title>
+          ${styleSheets}
+          <style>
+            @page {
+              size: A4 portrait;
+              margin: 0;
+            }
+            * {
+              box-sizing: border-box;
+              margin: 0;
+              padding: 0;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+              color-adjust: exact !important;
+            }
+            html {
+              margin: 0 !important;
+              padding: 0 !important;
+              background: #ffffff !important;
+            }
+            body {
+              background: #ffffff !important;
+              color: #0f172a !important;
+              font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+              margin: 0 !important;
+              padding: 14mm 18mm !important;
+              width: 210mm !important;
+              height: 297mm !important;
+              max-height: 297mm !important;
+              box-sizing: border-box !important;
+              overflow: hidden !important;
+              display: flex !important;
+              flex-direction: column !important;
+              justify-content: space-between !important;
+              user-select: text !important;
+              -webkit-user-select: text !important;
+            }
+            #printable-certificate {
+              box-shadow: none !important;
+              border: none !important;
+              border-radius: 0 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              width: 100% !important;
+              max-width: 100% !important;
+              height: 100% !important;
+              min-height: auto !important;
+              background: #ffffff !important;
+              color: #0f172a !important;
+              display: flex !important;
+              flex-direction: column !important;
+              justify-content: space-between !important;
+              user-select: text !important;
+              -webkit-user-select: text !important;
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
+            }
+            img {
+              max-width: 100%;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            svg {
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+          </style>
+        </head>
+        <body>
+          ${clone.outerHTML}
+        </body>
+      </html>
+    `);
+    iframeDoc.close();
+
+    // Ensure all images (e.g. site logo) are fully loaded before printing
+    setTimeout(() => {
+      const images = Array.from(iframeDoc.images);
+      Promise.all(
+        images.map(
+          (img) =>
+            img.complete
+              ? Promise.resolve(true)
+              : new Promise((resolve) => {
+                  img.onload = () => resolve(true);
+                  img.onerror = () => resolve(true);
+                })
+        )
+      ).then(() => {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+        setTimeout(() => {
+          iframe.remove();
+        }, 3000);
+      });
+    }, 200);
   };
 
   const activeList = subTab === 'my' ? myCertificates : allCertificates;
@@ -566,6 +839,18 @@ export default function UserCertificatesHub({
                   {isStaff && subTab === 'admin' && (
                     <button
                       type="button"
+                      onClick={() => openEditModal(cert)}
+                      className="h-8 px-2.5 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                      title="Edit certificate details"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+
+                  {isStaff && subTab === 'admin' && (
+                    <button
+                      type="button"
                       onClick={() => handleDeleteCertificate(cert._id, cert.title)}
                       className="h-8 w-8 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
                       title="Revoke / Delete Certificate"
@@ -593,6 +878,17 @@ export default function UserCertificatesHub({
                 </h3>
               </div>
               <div className="flex items-center gap-2">
+                {isStaff && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(previewCert)}
+                    className="h-8 px-3 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 text-[10px] font-bold uppercase flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm"
+                    title="Edit certificate details"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handlePrint}
@@ -614,101 +910,316 @@ export default function UserCertificatesHub({
               </div>
             </div>
 
-            {/* Formal Certificate A4 Paper Layout */}
+            {/* Formal Certificate A4 Paper Layout - Clean Selectable Text */}
             <div
               id="printable-certificate"
-              className="bg-white text-zinc-900 p-8 sm:p-12 rounded-xl border border-slate-300 shadow-2xl font-serif relative overflow-hidden"
+              className="bg-white text-slate-900 p-8 sm:p-12 rounded-sm border border-slate-200 shadow-2xl relative select-text flex flex-col justify-between"
               style={{
-                fontFamily: "'Times New Roman', Times, serif",
+                width: '100%',
+                maxWidth: '210mm',
+                minHeight: '297mm',
+                margin: '0 auto',
+                backgroundColor: '#ffffff',
                 color: '#0f172a',
-                lineHeight: 1.8,
+                lineHeight: 1.75,
+                fontFamily: "'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                boxSizing: 'border-box',
               }}
             >
-              {/* Header Letterhead */}
-              <div className="flex items-center justify-between border-b-2 border-slate-900 pb-5 mb-8">
-                <div>
-                  <h1 className="text-2xl font-black tracking-widest text-slate-950 uppercase font-sans">
-                    MARKDOT INTELLECT INC.
-                  </h1>
-                  <p className="text-[10px] uppercase font-sans font-bold tracking-wider text-slate-600 mt-0.5">
-                    Corporate Technology & Human Resource Operations
+              {/* Header Letterhead with Site Logo (Without shrinking/resizing) */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  borderBottom: '2px solid #0f172a',
+                  paddingBottom: '12px',
+                  marginBottom: '16px',
+                  width: '100%',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <img
+                    src="/images/Markdot logo black.png"
+                    alt="Markdot Intellect Inc."
+                    style={{
+                      height: '42px',
+                      width: 'auto',
+                      display: 'block',
+                      objectFit: 'contain',
+                      marginBottom: '6px',
+                    }}
+                  />
+                  <p
+                    style={{
+                      fontSize: '9px',
+                      fontWeight: 700,
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.6px',
+                      margin: 0,
+                      lineHeight: 1.3,
+                    }}
+                  >
+                    Corporate Technology &amp; Human Resource Operations
                   </p>
-                  <p className="text-[9px] font-sans text-slate-500">
-                    Registered Digital Corporate Ledger • Verification Gateway: https://connect.markdot.com
+                  <p
+                    style={{
+                      fontSize: '8.5px',
+                      color: '#94a3b8',
+                      margin: '2px 0 0 0',
+                      lineHeight: 1.3,
+                    }}
+                  >
+                    Registered Digital Corporate Ledger &bull; Institutional Attestation Protocol
                   </p>
                 </div>
-                <div className="text-right font-sans">
-                  <span className="text-[9px] font-black uppercase text-slate-500 block">
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <span
+                    style={{
+                      fontSize: '8.5px',
+                      fontWeight: 700,
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.6px',
+                      display: 'block',
+                    }}
+                  >
                     REF VERIFICATION CODE
                   </span>
-                  <span className="text-xs font-black font-mono text-cyan-800 bg-cyan-50 px-2 py-0.5 rounded border border-cyan-300 inline-block mt-0.5">
+                  <span
+                    style={{
+                      fontFamily: 'monospace',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      color: '#0f172a',
+                      background: '#f8fafc',
+                      padding: '2px 8px',
+                      borderRadius: '4px',
+                      border: '1px solid #cbd5e1',
+                      display: 'inline-block',
+                      marginTop: '3px',
+                      letterSpacing: '0.5px',
+                    }}
+                  >
                     {previewCert.verificationCode}
                   </span>
                 </div>
               </div>
 
-              {/* Title & Metadata */}
-              <div className="text-center my-6">
-                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-widest text-slate-950 underline decoration-slate-400 underline-offset-8">
+              {/* Title & Metadata (Centered Heading) */}
+              <div
+                style={{
+                  textAlign: 'center',
+                  margin: '14px 0 16px 0',
+                  width: '100%',
+                }}
+              >
+                <h2
+                  style={{
+                    fontSize: '20px',
+                    fontWeight: 900,
+                    textTransform: 'uppercase',
+                    letterSpacing: '1.5px',
+                    color: '#0f172a',
+                    margin: '0 0 10px 0',
+                    borderBottom: '2px solid #cbd5e1',
+                    display: 'inline-block',
+                    paddingBottom: '4px',
+                    textAlign: 'center',
+                  }}
+                >
                   {previewCert.title}
                 </h2>
-                <div className="flex items-center justify-between text-xs font-sans text-slate-600 mt-6 pt-2 border-t border-slate-200">
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    fontSize: '11px',
+                    color: '#475569',
+                    borderTop: '1px solid #e2e8f0',
+                    paddingTop: '8px',
+                    marginTop: '8px',
+                    width: '100%',
+                  }}
+                >
                   <span>
-                    <strong>Date of Issue:</strong> {new Date(previewCert.issueDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                    <strong style={{ color: '#0f172a' }}>Date of Issue:</strong>{' '}
+                    {new Date(previewCert.issueDate).toLocaleDateString('en-US', {
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric',
+                    })}
                   </span>
                   <span>
-                    <strong>Effective Date:</strong> {new Date(previewCert.effectiveDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                    <strong style={{ color: '#0f172a' }}>Effective Date:</strong>{' '}
+                    {new Date(previewCert.effectiveDate).toLocaleDateString('en-US', {
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric',
+                    })}
                   </span>
                 </div>
               </div>
 
-              {/* Main Content Body */}
-              <div className="my-8 text-sm sm:text-base text-justify whitespace-pre-line text-slate-800 leading-relaxed font-sans">
+              {/* Main Content Body - Justified Selectable Text */}
+              <div
+                style={{
+                  textAlign: 'justify',
+                  textJustify: 'inter-word',
+                  fontSize: '13px',
+                  lineHeight: 1.7,
+                  color: '#0f172a',
+                  whiteSpace: 'pre-line',
+                  margin: '12px 0 20px 0',
+                  flex: 1,
+                  userSelect: 'text',
+                }}
+              >
                 {previewCert.content}
               </div>
 
-              {/* Signatory & Security Footer */}
-              <div className="mt-14 pt-6 border-t border-slate-300 flex items-end justify-between font-sans">
-                <div className="flex items-center gap-4">
-                  <div className="flex flex-col items-center shrink-0">
+              {/* Signatory & Security Footer with QR Seal */}
+              <div
+                style={{
+                  borderTop: '2px solid #0f172a',
+                  paddingTop: '14px',
+                  marginTop: 'auto',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-end',
+                  width: '100%',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0 }}>
                     {qrSvg && (
                       <div
-                        className="w-20 h-20 bg-white p-1 rounded-lg border-2 border-slate-900 flex items-center justify-center shadow-sm"
+                        style={{
+                          width: '74px',
+                          height: '74px',
+                          background: '#ffffff',
+                          padding: '2px',
+                          border: '2px solid #0f172a',
+                          borderRadius: '4px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
                         dangerouslySetInnerHTML={{ __html: qrSvg }}
                       />
                     )}
-                    <span className="text-[7.5px] font-mono font-black text-slate-900 bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded mt-1 uppercase tracking-wider text-center max-w-[100px] truncate block">
+                    <span
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: '7.5px',
+                        fontWeight: 800,
+                        color: '#0f172a',
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        padding: '1px 4px',
+                        borderRadius: '2px',
+                        marginTop: '3px',
+                        maxWidth: '95px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        display: 'block',
+                        textAlign: 'center',
+                      }}
+                    >
                       {previewCert.verificationCode}
                     </span>
                   </div>
 
-                  <div className="text-[9px] text-slate-600 max-w-[220px]">
-                    <span className="font-black text-slate-900 block uppercase tracking-wider text-[10px]">
+                  <div style={{ maxWidth: '260px', fontSize: '9px', lineHeight: 1.35, color: '#64748b' }}>
+                    <strong
+                      style={{
+                        color: '#0f172a',
+                        textTransform: 'uppercase',
+                        fontSize: '10px',
+                        display: 'block',
+                        marginBottom: '2px',
+                      }}
+                    >
                       Official Verification Seal
+                    </strong>
+                    <span style={{ display: 'block', color: '#64748b', fontSize: '8.5px' }}>
+                      Scan QR code to verify institutional attestation and cryptographic signature.
                     </span>
-                    <span className="block text-[8.5px] text-slate-500 mt-0.5">
-                      Scan QR code or visit <strong className="text-slate-900 font-mono">/verify</strong> with reference code:
-                    </span>
-                    <span className="font-mono text-[9.5px] font-black text-cyan-900 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-300 inline-block mt-1">
-                      {previewCert.verificationCode}
+                    <span
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: '8.5px',
+                        fontWeight: 700,
+                        color: '#334155',
+                        background: '#f8fafc',
+                        padding: '1px 5px',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '2px',
+                        display: 'inline-block',
+                        marginTop: '3px',
+                      }}
+                    >
+                      REF: {previewCert.verificationCode}
                     </span>
                   </div>
                 </div>
 
-                <div className="text-right">
-                  <div className="h-10 flex items-center justify-end">
-                    <span className="font-serif italic text-base font-bold text-slate-800">
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+                    <span
+                      style={{
+                        fontFamily: 'Georgia, serif',
+                        fontStyle: 'italic',
+                        fontSize: '15px',
+                        fontWeight: 'bold',
+                        color: '#1e293b',
+                      }}
+                    >
                       // {previewCert.issuedByName}
                     </span>
                   </div>
-                  <div className="w-48 border-t-2 border-slate-900 pt-1 mt-1 text-right">
-                    <span className="text-xs font-black uppercase text-slate-900 block">
+                  <div
+                    style={{
+                      width: '190px',
+                      borderTop: '2px solid #0f172a',
+                      paddingTop: '4px',
+                      marginTop: '4px',
+                      textAlign: 'right',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 900,
+                        textTransform: 'uppercase',
+                        color: '#0f172a',
+                        display: 'block',
+                      }}
+                    >
                       {previewCert.issuedByName}
                     </span>
-                    <span className="text-[10px] uppercase font-bold text-slate-600 block">
+                    <span
+                      style={{
+                        fontSize: '9.5px',
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        color: '#64748b',
+                        display: 'block',
+                      }}
+                    >
                       {previewCert.issuedByRole}
                     </span>
-                    <span className="text-[9px] text-slate-500 uppercase block">
+                    <span
+                      style={{
+                        fontSize: '8.5px',
+                        textTransform: 'uppercase',
+                        color: '#94a3b8',
+                        display: 'block',
+                      }}
+                    >
                       Markdot Intellect Inc.
                     </span>
                   </div>
@@ -1014,6 +1525,173 @@ export default function UserCertificatesHub({
                 >
                   {issuingLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{issuingLoading ? 'Issuing...' : selectedTargetUserIds.length > 1 ? `Issue to ${selectedTargetUserIds.length} Employees` : 'Issue & Archive Certificate'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: EDIT CERTIFICATE (ADMIN) ── */}
+      {showEditModal && editingCert && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl bg-zinc-950 border border-white/15 shadow-2xl p-6 relative flex flex-col gap-5 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+                  <Edit3 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-white tracking-wider uppercase flex items-center gap-2">
+                    <span>EDIT OFFICIAL CERTIFICATE</span>
+                    <span className="text-[9px] font-mono font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
+                      {editingCert.verificationCode}
+                    </span>
+                  </h3>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    Recipient: <strong className="text-white">{editingCert.fullName}</strong> ({editingCert.employeeId})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEditModal(false);
+                  setEditingCert(null);
+                }}
+                className="btn-icon h-8 w-8 cursor-pointer"
+              >
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="flex flex-col gap-4 text-xs font-mono">
+              {/* Type and Title */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="form-group">
+                  <label className="form-label mb-1">CERTIFICATE TYPE *</label>
+                  <select
+                    value={editFormData.certificateType}
+                    onChange={(e) => setEditFormData({ ...editFormData, certificateType: e.target.value })}
+                    className="select w-full"
+                    required
+                  >
+                    <option value="noc_letter">No Objection Certificate (NoC)</option>
+                    <option value="relieving_letter">Relieving Letter</option>
+                    <option value="experience_letter">Certificate of Experience & Service</option>
+                    <option value="bonafide_letter">Bonafide Employee Certificate</option>
+                    <option value="custom_certificate">Custom Letter / Certificate</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label mb-1">DOCUMENT TITLE *</label>
+                  <input
+                    type="text"
+                    value={editFormData.title}
+                    onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
+                    className="input w-full"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Dates */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="form-group">
+                  <label className="form-label mb-1">ISSUE DATE</label>
+                  <input
+                    type="date"
+                    value={editFormData.issueDate}
+                    onChange={(e) => setEditFormData({ ...editFormData, issueDate: e.target.value })}
+                    className="input w-full"
+                    required
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label mb-1">EFFECTIVE DATE</label>
+                  <input
+                    type="date"
+                    value={editFormData.effectiveDate}
+                    onChange={(e) => setEditFormData({ ...editFormData, effectiveDate: e.target.value })}
+                    className="input w-full"
+                    required
+                  />
+                </div>
+
+                {editFormData.certificateType === 'relieving_letter' && (
+                  <div className="form-group">
+                    <label className="form-label mb-1">RELIEVING DATE</label>
+                    <input
+                      type="date"
+                      value={editFormData.relievingDate}
+                      onChange={(e) => setEditFormData({ ...editFormData, relievingDate: e.target.value })}
+                      className="input w-full"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Metadata */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="form-group">
+                  <label className="form-label mb-1">DESIGNATION / ROLE</label>
+                  <input
+                    type="text"
+                    value={editFormData.designation}
+                    onChange={(e) => setEditFormData({ ...editFormData, designation: e.target.value })}
+                    className="input w-full"
+                    placeholder="e.g. Production Associate"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label mb-1">DEPARTMENT</label>
+                  <input
+                    type="text"
+                    value={editFormData.department}
+                    onChange={(e) => setEditFormData({ ...editFormData, department: e.target.value })}
+                    className="input w-full"
+                    placeholder="e.g. Engineering & Operations"
+                  />
+                </div>
+              </div>
+
+              {/* Content / Body */}
+              <div className="form-group">
+                <label className="form-label mb-1">DOCUMENT BODY / CONTENT *</label>
+                <textarea
+                  value={editFormData.content}
+                  onChange={(e) => setEditFormData({ ...editFormData, content: e.target.value })}
+                  rows={9}
+                  className="input w-full leading-relaxed font-sans"
+                  placeholder="Official certificate body text..."
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEditModal(false);
+                    setEditingCert(null);
+                  }}
+                  className="btn btn-secondary h-10 px-5 text-xs font-bold uppercase cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editLoading}
+                  className="btn btn-primary h-10 px-6 text-xs font-bold uppercase flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  style={{
+                    background: 'linear-gradient(135deg, #a855f7 0%, #7c3aed 100%)',
+                  }}
+                >
+                  {editLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{editLoading ? 'Saving Changes...' : 'Save Changes'}</span>
                 </button>
               </div>
             </form>
