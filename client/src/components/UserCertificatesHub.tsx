@@ -25,7 +25,6 @@ import {
   Edit3
 } from 'lucide-react';
 import { apiRequest } from '../utils/api';
-import { generateQrSvg } from '../utils/qr';
 
 interface CertificateItem {
   _id: string;
@@ -76,7 +75,6 @@ export default function UserCertificatesHub({
 
   // Preview / Print Modal
   const [previewCert, setPreviewCert] = useState<CertificateItem | null>(null);
-  const [qrSvg, setQrSvg] = useState<string>('');
 
   // Issue Certificate Modal
   const [showIssueModal, setShowIssueModal] = useState(false);
@@ -133,27 +131,16 @@ export default function UserCertificatesHub({
     }
   };
 
-  // Generate QR & manage body class when previewing
+  // Manage body class when previewing
   useEffect(() => {
     if (previewCert) {
       if (typeof document !== 'undefined') {
         document.body.classList.add('certificate-preview-active');
       }
-      const verifyUrl =
-        typeof window !== 'undefined'
-          ? `${window.location.origin}/verify?id=${encodeURIComponent(previewCert.verificationCode)}&type=certificate`
-          : `https://connect.markdot.com/verify?id=${encodeURIComponent(previewCert.verificationCode)}&type=certificate`;
-      try {
-        const svg = generateQrSvg(verifyUrl, 84, '#0f172a', '#ffffff');
-        setQrSvg(svg);
-      } catch (e) {
-        console.error('Error generating certificate QR:', e);
-      }
     } else {
       if (typeof document !== 'undefined') {
         document.body.classList.remove('certificate-preview-active');
       }
-      setQrSvg('');
     }
 
     return () => {
@@ -1080,7 +1067,7 @@ export default function UserCertificatesHub({
                 {previewCert.content}
               </div>
 
-              {/* Signatory & Security Footer with QR Seal */}
+              {/* Signatory & Security Footer */}
               <div
                 style={{
                   borderTop: '2px solid #0f172a',
@@ -1093,47 +1080,7 @@ export default function UserCertificatesHub({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0 }}>
-                    {qrSvg && (
-                      <div
-                        style={{
-                          width: '74px',
-                          height: '74px',
-                          background: '#ffffff',
-                          padding: '2px',
-                          border: '2px solid #0f172a',
-                          borderRadius: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                        dangerouslySetInnerHTML={{ __html: qrSvg }}
-                      />
-                    )}
-                    <span
-                      style={{
-                        fontFamily: 'monospace',
-                        fontSize: '7.5px',
-                        fontWeight: 800,
-                        color: '#0f172a',
-                        background: '#f8fafc',
-                        border: '1px solid #cbd5e1',
-                        padding: '1px 4px',
-                        borderRadius: '2px',
-                        marginTop: '3px',
-                        maxWidth: '95px',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        display: 'block',
-                        textAlign: 'center',
-                      }}
-                    >
-                      {previewCert.verificationCode}
-                    </span>
-                  </div>
-
-                  <div style={{ maxWidth: '260px', fontSize: '9px', lineHeight: 1.35, color: '#64748b' }}>
+                  <div style={{ maxWidth: '340px', fontSize: '9px', lineHeight: 1.35, color: '#64748b' }}>
                     <strong
                       style={{
                         color: '#0f172a',
@@ -1146,23 +1093,23 @@ export default function UserCertificatesHub({
                       Official Verification Seal
                     </strong>
                     <span style={{ display: 'block', color: '#64748b', fontSize: '8.5px' }}>
-                      Scan QR code to verify institutional attestation and cryptographic signature.
+                      Check in Markdot HRM Public Verification &amp; Credential Portal to verify institutional attestation and cryptographic signature.
                     </span>
                     <span
                       style={{
                         fontFamily: 'monospace',
-                        fontSize: '8.5px',
-                        fontWeight: 700,
-                        color: '#334155',
+                        fontSize: '9px',
+                        fontWeight: 800,
+                        color: '#0f172a',
                         background: '#f8fafc',
-                        padding: '1px 5px',
-                        border: '1px solid #e2e8f0',
+                        padding: '2px 6px',
+                        border: '1px solid #cbd5e1',
                         borderRadius: '2px',
                         display: 'inline-block',
-                        marginTop: '3px',
+                        marginTop: '4px',
                       }}
                     >
-                      REF: {previewCert.verificationCode}
+                      VERIFICATION NO: {previewCert.verificationCode}
                     </span>
                   </div>
                 </div>

@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Printer, ShieldCheck, Download, CheckCircle, ExternalLink, QrCode, X, Loader2, FileDown } from 'lucide-react';
-import { generateQrSvg } from '../utils/qr';
+import { Printer, ShieldCheck, Download, CheckCircle, ExternalLink, X, Loader2, FileDown } from 'lucide-react';
 
 interface PrintableDocumentProps {
   document: {
@@ -38,23 +37,7 @@ export default function PrintableDocument({
   user,
   onClose
 }: PrintableDocumentProps) {
-  const [qrSvg, setQrSvg] = useState<string>('');
   const [isExporting, setIsExporting] = useState<boolean>(false);
-
-  const verificationUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/verify?id=${signature.verificationId}`
-      : `https://connect.markdot.com/verify?id=${signature.verificationId}`;
-
-  useEffect(() => {
-    try {
-      // 84px crisp QR code that fits comfortably without trimming
-      const svg = generateQrSvg(verificationUrl, 84, '#020204', '#ffffff');
-      setQrSvg(svg);
-    } catch (e) {
-      console.error('Error generating verification QR code:', e);
-    }
-  }, [verificationUrl]);
 
   const handlePrint = () => {
     if (typeof window !== 'undefined') {
@@ -276,25 +259,17 @@ export default function PrintableDocument({
             </div>
           </div>
 
-          {/* Right Column: Tamper-Proof QR Code & Verification ID */}
-          <div className="flex items-center gap-3 border-l border-slate-200 pl-4">
-            <div
-              className="attestation-qr-box w-[88px] h-[88px] bg-white p-1 rounded-lg border border-slate-300 shrink-0 flex items-center justify-center shadow-sm"
-              style={{
-                pageBreakInside: 'avoid',
-                breakInside: 'avoid'
-              }}
-              dangerouslySetInnerHTML={{ __html: qrSvg }}
-            />
-            <div className="flex-1 space-y-0.5">
+          {/* Right Column: Verification ID & Portal Notice */}
+          <div className="flex items-center border-l border-slate-200 pl-4">
+            <div className="flex-1 space-y-1">
               <span className="text-[8px] font-extrabold uppercase text-cyan-800 tracking-wider block">
                 TAMPER-PROOF VERIFICATION
               </span>
               <p className="text-[7.5px] text-zinc-500 leading-tight">
-                Scan QR code with any camera or visit public portal to confirm authenticity.
+                Check in Markdot HRM Public Verification &amp; Credential Portal to confirm authenticity.
               </p>
               <div className="pt-0.5">
-                <span className="text-[7px] font-bold text-zinc-400 block uppercase">VERIFICATION ID</span>
+                <span className="text-[7px] font-bold text-zinc-400 block uppercase">VERIFICATION NUMBER</span>
                 <span className="font-mono text-[9.5px] font-black text-zinc-950 bg-white px-1.5 py-0.5 rounded border border-slate-300 inline-block tracking-wider">
                   {signature.verificationId}
                 </span>
@@ -322,7 +297,7 @@ export default function PrintableDocument({
           </div>
           <div className="flex items-center justify-between text-[7px] text-zinc-400 pt-0.5">
             <span>CLIENT RECORD: IP {signature.ipAddress || '127.0.0.1'}</span>
-            <span>VERIFY AT: {verificationUrl}</span>
+            <span>VERIFY IN: Markdot HRM Public Verification &amp; Credential Portal</span>
           </div>
         </div>
       </div>

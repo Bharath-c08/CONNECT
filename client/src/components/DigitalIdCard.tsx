@@ -18,7 +18,6 @@ import {
   Loader2,
   ExternalLink
 } from 'lucide-react';
-import { generateQrSvg } from '../utils/qr';
 
 interface DigitalIdCardProps {
   user: {
@@ -41,38 +40,15 @@ interface DigitalIdCardProps {
   verificationUrl?: string;
 }
 
-export default function DigitalIdCard({ user, verificationUrl }: DigitalIdCardProps) {
+export default function DigitalIdCard({ user }: DigitalIdCardProps) {
   const [activeSide, setActiveSide] = useState<'both' | 'front' | 'back'>('both');
   const [printLayout, setPrintLayout] = useState<'twopage' | 'sidebyside' | 'front' | 'back'>('twopage');
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportStatusText, setExportStatusText] = useState('');
-  const [qrSvg, setQrSvg] = useState<string>('');
-  const [siteUrl, setSiteUrl] = useState<string>('https://connect.markdot.com');
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const isIdle = user.accountStatus === 'idle';
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setSiteUrl(window.location.origin);
-    }
-  }, []);
-
-  const targetVerificationUrl =
-    verificationUrl ||
-    (typeof window !== 'undefined'
-      ? `${window.location.origin}/verify?id=EMP-${user.employeeId || 'CONNECT'}`
-      : `https://connect.markdot.com/verify?id=EMP-${user.employeeId || 'CONNECT'}`);
-
-  useEffect(() => {
-    try {
-      const svg = generateQrSvg(targetVerificationUrl, 120, '#000000', '#ffffff');
-      setQrSvg(svg);
-    } catch (e) {
-      console.error('Error generating badge QR code:', e);
-    }
-  }, [targetVerificationUrl]);
 
   // Click outside to close export menu
   useEffect(() => {
@@ -486,7 +462,7 @@ export default function DigitalIdCard({ user, verificationUrl }: DigitalIdCardPr
                 </span>
               )}
             </h4>
-            <p className="text-[9px] text-slate-500">Dual-sided standardized layout with verification micro-QR</p>
+            <p className="text-[9px] text-slate-500">Dual-sided standardized layout with verification credentials</p>
           </div>
         </div>
 
@@ -1352,7 +1328,7 @@ export default function DigitalIdCard({ user, verificationUrl }: DigitalIdCardPr
             </div>
           </div>
 
-          {/* Verification QR & Authentication Section */}
+          {/* Verification & Authentication Section */}
           <div
             style={{
               padding: '9px 12px',
@@ -1376,7 +1352,7 @@ export default function DigitalIdCard({ user, verificationUrl }: DigitalIdCardPr
                   display: 'block'
                 }}
               >
-                PUBLIC VERIFICATION QR
+                PUBLIC VERIFICATION
               </span>
               <span
                 style={{
@@ -1387,7 +1363,7 @@ export default function DigitalIdCard({ user, verificationUrl }: DigitalIdCardPr
                   marginTop: '2px'
                 }}
               >
-                Scan to verify employee identity
+                Check in Markdot HRM Public Verification &amp; Credential Portal
               </span>
               <span
                 style={{
@@ -1399,31 +1375,9 @@ export default function DigitalIdCard({ user, verificationUrl }: DigitalIdCardPr
                   marginTop: '3px'
                 }}
               >
-                EMP ID: {user.employeeId}
+                VERIFICATION NO: EMP-{user.employeeId || 'CONNECT'}
               </span>
             </div>
-            {/* QR Box - 64px square */}
-            <div
-              style={{
-                width: '64px',
-                height: '64px',
-                minWidth: '64px',
-                maxWidth: '64px',
-                minHeight: '64px',
-                maxHeight: '64px',
-                background: '#ffffff',
-                padding: '3px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                flexShrink: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-                overflow: 'hidden'
-              }}
-              dangerouslySetInnerHTML={{ __html: qrSvg }}
-            />
           </div>
 
           {/* Back Footer: Legal Terms & System Verification Note */}
@@ -1441,7 +1395,7 @@ export default function DigitalIdCard({ user, verificationUrl }: DigitalIdCardPr
             <div style={{ maxWidth: '150px', lineHeight: '1.25', fontSize: '6.5px' }}>
               If found, please return to: Markdot HQ, Connect HR Dept. Valid until revoked.
             </div>
-            {/* System Generated Verification in [siteURL]/verify */}
+            {/* System Generated Verification Note */}
             <div style={{ textAlign: 'right', maxWidth: '160px' }}>
               <div
                 style={{
@@ -1460,11 +1414,10 @@ export default function DigitalIdCard({ user, verificationUrl }: DigitalIdCardPr
                   fontWeight: 800,
                   color: '#0369a1',
                   lineHeight: '1.2',
-                  wordBreak: 'break-all',
                   marginTop: '1px'
                 }}
               >
-                verify in {siteUrl.replace(/^https?:\/\//, '')}/verify
+                Markdot HRM Public Verification &amp; Credential Portal
               </div>
               <span
                 style={{
