@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
     '192.168.0.102',
     '192.168.0.112',
     'localhost',
+    '*.trycloudflare.com',
   ],
 };
 
